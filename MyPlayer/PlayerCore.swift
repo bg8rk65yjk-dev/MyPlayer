@@ -191,7 +191,7 @@ final class PlayerCore: ObservableObject {
             Task { @MainActor in
                 guard let self, let vlc = self.vlcPlayer else { return }
                 let ms = Double(vlc.time.intValue)
-                let total = Double(vlc.length.intValue)
+                let total = Double((vlc.media?.length as VLCTime?)?.intValue ?? 0)
                 if total > 0 { self.duration = total / 1000.0 }
                 // 起播后（时间开始走）再考虑恢复进度
                 if let resumeAt, resumeAt > 1, self.currentTime < 1, self.duration > resumeAt + 5 {
