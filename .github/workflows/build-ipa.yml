@@ -1,0 +1,67 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install xcodegen & cocoapods
+        run: |
+          brew install xcodegen
+          sudo gem install cocoapods --no-document
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pod install (VLCKit)
+        run: pod install --repo-update
+        continue-on-error: true
+
+      - name: Build (no code signing)
+        run: |
+          set -o pipefail
+          if [ -d "MyPlayer.xcworkspace" ]; then
+            WORKSPACE_ARG="-workspace MyPlayer.xcworkspace"
+          else
+            WORKSPACE_ARG="-project MyPlayer.xcodeproj"
+          fi
+          xcodebuild $WORKSPACE_ARG \
+            -scheme MyPlayer \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          echo "APP: $APP_PATH"
+          rm -rf Payload MyPlayer.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qr MyPlayer.ipa Payload
+          ls -lh MyPlayer.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyPlayer-ipa
+          path: MyPlayer.ipa
+          retention-days: 30
