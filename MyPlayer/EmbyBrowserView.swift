@@ -230,7 +230,7 @@ struct EmbyRow: View {
 
     private var subtitleText: String {
         var parts: [String] = []
-        if let type = item.Type {
+        if let type = item.itemType {
             let map = ["Movie": "电影", "Series": "剧集", "Season": "季",
                        "Episode": "剧集", "BoxSet": "合集", "Folder": "文件夹"]
             parts.append(map[type] ?? type)

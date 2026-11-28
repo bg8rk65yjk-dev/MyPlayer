@@ -18,7 +18,7 @@ struct EmbyItemsResponse: Decodable {
 
 struct EmbyMediaStream: Decodable, Identifiable {
     let Index: Int
-    let Type: String?
+    let mediaKind: String?
     let Codec: String?
     let Language: String?
     let DisplayTitle: String?
@@ -27,10 +27,16 @@ struct EmbyMediaStream: Decodable, Identifiable {
     let DeliveryUrl: String?
 
     var id: Int { Index }
-    var isSubtitle: Bool { (Type ?? "").lowercased() == "subtitle" }
+    var isSubtitle: Bool { (mediaKind ?? "").lowercased() == "subtitle" }
+
+    enum CodingKeys: String, CodingKey {
+        case Index, Codec, Language, DisplayTitle
+        case IsExternal, IsTextSubtitleStream, DeliveryUrl
+        case mediaKind = "Type"
+    }
 }
 
-struct EmbyMediaSource: Decodable, Identifiable {
+struct EmbyMediaSource: Decodable {
     let Id: String
     let Container: String?
     let MediaStreams: [EmbyMediaStream]?
@@ -39,7 +45,7 @@ struct EmbyMediaSource: Decodable, Identifiable {
 struct EmbyItem: Decodable, Identifiable {
     let Id: String
     let Name: String
-    let Type: String?
+    let itemType: String?
     let CollectionType: String?
     let ImageTags: [String: String]?
     let RunTimeTicks: Int64?
@@ -51,13 +57,19 @@ struct EmbyItem: Decodable, Identifiable {
 
     var id: String { Id }
 
+    enum CodingKeys: String, CodingKey {
+        case Id, Name, CollectionType, ImageTags, RunTimeTicks
+        case Container, SeriesName, IndexNumber, ParentIndexNumber, MediaSources
+        case itemType = "Type"
+    }
+
     var isFolder: Bool {
-        guard let type = Type else { return false }
+        guard let type = itemType else { return false }
         return ["Folder", "CollectionFolder", "BoxSet", "Season", "Series", "PhotoAlbum"].contains(type)
     }
 
     var isPlayable: Bool {
-        guard let type = Type else { return false }
+        guard let type = itemType else { return false }
         return ["Movie", "Episode", "Video", "MusicVideo", "Trailer", "Clip"].contains(type)
     }
 
@@ -165,9 +177,9 @@ final class EmbyClient {
         guard let final = comps?.url else { throw EmbyError.badURL }
         var req = URLRequest(url: final)
         req.httpMethod = method
-        req.setValue(authHeader, forKey: "X-Emby-Authorization")
-        req.setValue("application/json", forKey: "Accept")
-        if !token.isEmpty { req.setValue(token, forKey: "X-Emby-Token") }
+        req.setValue(authHeader, forHTTPHeaderField: "X-Emby-Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if !token.isEmpty { req.setValue(token, forHTTPHeaderField: "X-Emby-Token") }
         return req
     }
 
@@ -206,7 +218,7 @@ final class EmbyClient {
     @discardableResult
     func login() async throws -> EmbyAuthResult {
         var req = try makeRequest("Users/AuthenticateByName", method: "POST")
-        req.setValue("application/json", forKey: "Content-Type")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let body: [String: Any] = ["Username": server.username, "Pw": server.password]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
@@ -322,8 +334,8 @@ final class EmbyClient {
 
     func fetchSubtitleText(_ url: URL) async throws -> String {
         var req = URLRequest(url: url)
-        req.setValue(authHeader, forKey: "X-Emby-Authorization")
-        if !token.isEmpty { req.setValue(token, forKey: "X-Emby-Token") }
+        req.setValue(authHeader, forHTTPHeaderField: "X-Emby-Authorization")
+        if !token.isEmpty { req.setValue(token, forHTTPHeaderField: "X-Emby-Token") }
         let data = try await send(req)
         if let s = String(data: data, encoding: .utf8) { return s }
         let gbk = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))

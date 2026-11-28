@@ -2,6 +2,20 @@ import SwiftUI
 import AVKit
 import Combine
 
+#if canImport(MobileVLCKit)
+import MobileVLCKit
+#endif
+
+// MARK: - 画面容器
+
+/// AVPlayerLayer 和 VLC 的 drawable 都塞进这个 UIView，尺寸变化时同步子层
+final class PlayerSurfaceView: UIView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.sublayers?.forEach { $0.frame = bounds }
+    }
+}
+
 // MARK: - 播放内核（AVPlayer / VLCKit 双路）
 
 /// 统一播放内核：
@@ -11,7 +25,7 @@ import Combine
 final class PlayerCore: ObservableObject {
 
     // 画面承载视图：AVPlayerLayer 或 VLC drawable 都塞进这里
-    let surfaceView = UIView()
+    let surfaceView = PlayerSurfaceView()
 
     @Published var currentTime: Double = 0
     @Published var duration: Double = 0
@@ -93,7 +107,6 @@ final class PlayerCore: ObservableObject {
         let layer = AVPlayerLayer(player: player)
         layer.videoGravity = .resizeAspect
         layer.frame = surfaceView.bounds
-        layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         surfaceView.layer.addSublayer(layer)
         avLayer = layer
 
