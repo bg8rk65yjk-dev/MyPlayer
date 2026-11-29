@@ -28,6 +28,7 @@ enum ServerKind: String, Codable, CaseIterable, Identifiable {
         case .webdav: return "http://192.168.1.10:5244/dav"
         case .emby: return "http://192.168.1.10:8096"
         case .jellyfin: return "http://192.168.1.10:8096"
+        case .guangya: return "无需填写地址"
         }
     }
 }

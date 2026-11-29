@@ -118,23 +118,27 @@ struct ServerEditView: View {
                 }
 
                 if kind.isGuangYa {
-                    Section("光鸭令牌") {
+                    Section {
                         SecureField("access_token", text: $token)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         TextField("refresh_token", text: $refreshToken)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                    } header: {
+                        Text("光鸭令牌")
                     } footer: {
                         Text("两个令牌从光鸭云盘网页版或第三方工具里获取；只填 refresh_token 也会自动换新 access_token。")
                             .font(.caption2)
                     }
                 } else {
-                    Section(kind == .webdav ? "认证（可留空）" : "登录账号") {
+                    Section {
                         TextField("用户名", text: $username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         SecureField("密码", text: $password)
+                    } header: {
+                        Text(kind == .webdav ? "认证（可留空）" : "登录账号")
                     }
                 }
 

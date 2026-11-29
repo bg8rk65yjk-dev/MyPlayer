@@ -211,11 +211,13 @@ struct GuangYaBrowserView: View {
     private var offlineSheet: some View {
         NavigationStack {
             Form {
-                Section("离线下载") {
+                Section {
                     TextField("磁力 / ed2k / 迅雷 / http 链接", text: $offlineLink)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     TextField("保存文件名（可选）", text: $offlineName)
+                } header: {
+                    Text("离线下载")
                 } footer: {
                     Text("任务提交后在「下载任务」里看进度；解析失败一般是链接本身已失效。")
                         .font(.caption2)
