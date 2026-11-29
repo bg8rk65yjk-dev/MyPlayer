@@ -18,7 +18,7 @@ struct ServerListView: View {
                                     .foregroundStyle(.tint)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(s.name).font(.headline).foregroundStyle(.primary)
-                                    Text("\(s.kind.title) · \(s.kind.isGuangYa ? "令牌登录" : s.baseURL)")
+                                    Text("\(s.kind.title) · \(s.kind.isGuangYa ? "令牌/验证码登录" : s.baseURL)")
                                         .font(.caption).foregroundStyle(.secondary)
                                     if !s.username.isEmpty && !s.kind.isGuangYa {
                                         Text("账号：\(s.username)")
@@ -86,13 +86,24 @@ struct ServerEditView: View {
     @State private var userId: String = ""
     @State private var refreshToken: String = ""
     @State private var deviceId: String = ""
+    @State private var phone: String = ""
+
+    // 光鸭验证码登录
+    @State private var loginMode: String = "sms"
+    @State private var verifyCode: String = ""
+    @State private var verificationId: String = ""
+    @State private var sendingCode = false
+    @State private var codeCooldown = 0
 
     @State private var testing = false
     @State private var testResult: String?
     @State private var testOK = false
 
     private var canSave: Bool {
-        if kind.isGuangYa { return !token.isEmpty || !refreshToken.isEmpty }
+        if kind.isGuangYa {
+            if loginMode == "sms" { return !phone.isEmpty && !verifyCode.isEmpty }
+            return !token.isEmpty || !refreshToken.isEmpty
+        }
         return !baseURL.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
@@ -119,17 +130,51 @@ struct ServerEditView: View {
 
                 if kind.isGuangYa {
                     Section {
-                        SecureField("access_token", text: $token)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        TextField("refresh_token", text: $refreshToken)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    } header: {
-                        Text("光鸭令牌")
-                    } footer: {
-                        Text("两个令牌从光鸭云盘网页版或第三方工具里获取；只填 refresh_token 也会自动换新 access_token。")
-                            .font(.caption2)
+                        Picker("登录方式", selection: $loginMode) {
+                            Text("验证码登录").tag("sms")
+                            Text("Token 登录").tag("token")
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    if loginMode == "sms" {
+                        Section {
+                            TextField("手机号", text: $phone)
+                                .keyboardType(.phonePad)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            HStack {
+                                TextField("短信验证码", text: $verifyCode)
+                                    .keyboardType(.numberPad)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                Button {
+                                    Task { await sendCode() }
+                                } label: {
+                                    Text(sendingCode ? "发送中…" : (codeCooldown > 0 ? "\(codeCooldown)s" : "获取验证码"))
+                                }
+                                .disabled(sendingCode || codeCooldown > 0 || phone.isEmpty)
+                            }
+                        } header: {
+                            Text("验证码登录")
+                        } footer: {
+                            Text("国内手机号直接填 11 位；验证码 5 分钟内有效，登录成功后令牌自动保存。")
+                                .font(.caption2)
+                        }
+                    } else {
+                        Section {
+                            SecureField("access_token", text: $token)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            TextField("refresh_token", text: $refreshToken)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        } header: {
+                            Text("Token 登录")
+                        } footer: {
+                            Text("两个令牌从光鸭网页版或第三方工具里获取；只填 refresh_token 也会自动换新 access_token。")
+                                .font(.caption2)
+                        }
                     }
                 } else {
                     Section {
@@ -185,7 +230,8 @@ struct ServerEditView: View {
                             token: token,
                             userId: userId,
                             refreshToken: refreshToken,
-                            deviceId: deviceId
+                            deviceId: deviceId,
+                            phoneNumber: phone
                         )
                         onSave(s)
                         dismiss()
@@ -204,16 +250,20 @@ struct ServerEditView: View {
                 userId = server.userId
                 refreshToken = server.refreshToken
                 deviceId = server.deviceId
+                phone = server.phoneNumber
+                loginMode = server.token.isEmpty && server.refreshToken.isEmpty ? "sms" : "token"
+            }
+            .onAppear {
+                // 倒计时
+                Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { t in
+                    if codeCooldown > 0 { codeCooldown -= 1 } else { t.invalidate() }
+                }
             }
         }
     }
 
-    @MainActor private func test() async {
-        testing = true
-        testResult = nil
-        defer { testing = false }
-
-        let draft = ServerConfig(
+    private func draftConfig() -> ServerConfig {
+        ServerConfig(
             id: UUID(),
             name: name,
             baseURL: kind.isGuangYa ? "" : baseURL,
@@ -223,25 +273,57 @@ struct ServerEditView: View {
             token: token,
             userId: userId,
             refreshToken: refreshToken,
-            deviceId: deviceId
+            deviceId: deviceId,
+            phoneNumber: phone
         )
+    }
+
+    @MainActor private func sendCode() async {
+        sendingCode = true
+        testResult = nil
+        defer { sendingCode = false }
+        let client = GuangYaClient(server: draftConfig())
+        do {
+            verificationId = try await client.sendVerificationCode(phone: phone)
+            testOK = true
+            testResult = "验证码已发送，注意查收短信"
+            codeCooldown = 60
+        } catch {
+            testOK = false
+            testResult = error.localizedDescription
+        }
+    }
+
+    @MainActor private func test() async {
+        testing = true
+        testResult = nil
+        defer { testing = false }
 
         do {
             if kind.isGuangYa {
-                let client = GuangYaClient(server: draft)
-                let me = try await client.me()
-                token = client.currentAccessToken
-                refreshToken = client.currentRefreshToken
-                deviceId = client.deviceId
-                testOK = true
-                testResult = "登录成功 \(me)"
+                let client = GuangYaClient(server: draftConfig())
+                if loginMode == "sms" {
+                    let pair = try await client.loginWithSMS(phone: phone, code: verifyCode, verificationId: verificationId)
+                    token = pair.access
+                    refreshToken = pair.refresh
+                    deviceId = client.deviceId
+                    testOK = true
+                    testResult = "登录成功，可以浏览网盘了"
+                } else {
+                    let me = try await client.me()
+                    token = client.currentAccessToken
+                    refreshToken = client.currentRefreshToken
+                    deviceId = client.deviceId
+                    testOK = true
+                    testResult = "登录成功 \(me)"
+                }
             } else if kind.isEmbyFamily {
-                let client = EmbyClient(server: draft)
+                let client = EmbyClient(server: draftConfig())
                 let auth = try await client.login()
                 testOK = true
                 testResult = "登录成功（\(auth.User.Name)），媒体库连接正常"
             } else {
-                let client = WebDAVClient(server: draft)
+                let client = WebDAVClient(server: draftConfig())
                 let list = try await client.list(path: "/")
                 testOK = true
                 testResult = "连接成功，根目录 \(list.count) 项"

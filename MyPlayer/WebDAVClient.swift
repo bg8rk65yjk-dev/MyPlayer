@@ -38,8 +38,8 @@ final class WebDAVClient {
     init(server: ServerConfig) {
         self.server = server
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 60
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 120
         config.waitsForConnectivity = true
         self.session = URLSession(configuration: config,
                                   delegate: InsecureSessionDelegate(),

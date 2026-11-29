@@ -49,12 +49,14 @@ struct ServerConfig: Identifiable, Codable, Hashable {
     var refreshToken: String = ""
     /// 光鸭云盘设备 ID（32 位十六进制，本地生成）
     var deviceId: String = ""
+    /// 光鸭云盘绑定手机号
+    var phoneNumber: String = ""
 
     var rootPath: String { "/" }
 
     enum CodingKeys: String, CodingKey {
         case id, name, baseURL, username, password, kind, token, userId
-        case refreshToken, deviceId
+        case refreshToken, deviceId, phoneNumber
     }
 
     init(id: UUID = UUID(),
@@ -66,7 +68,8 @@ struct ServerConfig: Identifiable, Codable, Hashable {
          token: String = "",
          userId: String = "",
          refreshToken: String = "",
-         deviceId: String = "") {
+         deviceId: String = "",
+         phoneNumber: String = "") {
         self.id = id
         self.name = name
         self.baseURL = baseURL
@@ -77,6 +80,7 @@ struct ServerConfig: Identifiable, Codable, Hashable {
         self.userId = userId
         self.refreshToken = refreshToken
         self.deviceId = deviceId
+        self.phoneNumber = phoneNumber
     }
 
     /// 老版本存档里没有 kind/token 字段，这里做兼容解码
@@ -92,6 +96,7 @@ struct ServerConfig: Identifiable, Codable, Hashable {
         userId = try c.decodeIfPresent(String.self, forKey: .userId) ?? ""
         refreshToken = try c.decodeIfPresent(String.self, forKey: .refreshToken) ?? ""
         deviceId = try c.decodeIfPresent(String.self, forKey: .deviceId) ?? ""
+        phoneNumber = try c.decodeIfPresent(String.self, forKey: .phoneNumber) ?? ""
     }
 }
 

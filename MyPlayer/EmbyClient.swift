@@ -132,8 +132,8 @@ final class EmbyClient {
         self.token = server.token
         self.userId = server.userId
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 60
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 120
         self.session = URLSession(configuration: config,
                                   delegate: InsecureSessionDelegate(),
                                   delegateQueue: nil)

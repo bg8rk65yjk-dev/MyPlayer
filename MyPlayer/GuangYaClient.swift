@@ -61,6 +61,7 @@ final class GuangYaClient {
     private var accessToken: String
     private var refreshToken: String
     private let devID: String
+    private var captchaToken: String = ""
 
     /// 刷新后回写新 token 到本地配置
     var onTokensUpdate: ((String, String) -> Void)?
@@ -75,8 +76,8 @@ final class GuangYaClient {
         }
         self.devID = dev
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 60
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 120
         self.session = URLSession(configuration: config,
                                   delegate: InsecureSessionDelegate(),
                                   delegateQueue: nil)
@@ -101,6 +102,23 @@ final class GuangYaClient {
         req.setValue("application/json, text/plain, */*", forHTTPHeaderField: "Accept")
         req.setValue(devID, forHTTPHeaderField: "Did")
         req.setValue("4", forHTTPHeaderField: "Dt")
+        if base == Self.accountBase {
+            req.setValue("chrome%2F147.0.0.0", forHTTPHeaderField: "X-Device-Model")
+            req.setValue("PC-Chrome", forHTTPHeaderField: "X-Device-Name")
+            req.setValue("wdi10." + devID + "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", forHTTPHeaderField: "X-Device-Sign")
+            req.setValue("NONE", forHTTPHeaderField: "X-Net-Work-Type")
+            req.setValue("MacIntel", forHTTPHeaderField: "X-OS-Version")
+            req.setValue("1", forHTTPHeaderField: "X-Platform-Version")
+            req.setValue("301", forHTTPHeaderField: "X-Protocol-Version")
+            req.setValue("NONE", forHTTPHeaderField: "X-Provider-Name")
+            req.setValue("9.0.2", forHTTPHeaderField: "X-SDK-Version")
+            req.setValue(Self.clientID, forHTTPHeaderField: "X-Client-Id")
+            req.setValue("0.0.1", forHTTPHeaderField: "X-Client-Version")
+            req.setValue(devID, forHTTPHeaderField: "X-Device-Id")
+            if !captchaToken.isEmpty {
+                req.setValue(captchaToken, forHTTPHeaderField: "X-Captcha-Token")
+            }
+        }
         if auth {
             req.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         }
@@ -161,6 +179,82 @@ final class GuangYaClient {
                                    method: "GET", body: nil, auth: true)
         let resp: GYMe = try await send(req, as: GYMe.self)
         return resp.sub ?? "已登录"
+    }
+
+    // MARK: - 短信验证码登录
+
+    static func normalizePhone(_ phone: String) -> String {
+        let p = phone.replacingOccurrences(of: " ", "")
+        if p.hasPrefix("+") { return p }
+        let digits = p.filter { $0.isNumber }
+        if digits.count == 11 { return "+86 " + digits }
+        return p
+    }
+
+    private func ensureCaptcha(phone: String) async {
+        do {
+            let phone = Self.normalizePhone(phone)
+            let req = try buildRequest(base: Self.accountBase,
+                                       path: "/v1/shield/captcha/init",
+                                       method: "POST",
+                                       body: ["client_id": Self.clientID,
+                                              "action": "POST:/v1/auth/verification",
+                                              "device_id": devID,
+                                              "meta": ["username": phone,
+                                                       "phone_number": phone,
+                                                       "VERIFICATION_PHONE": phone]],
+                                       auth: false)
+            let resp: GYCaptchaResp = try await send(req, as: GYCaptchaResp.self)
+            if let t = resp.captcha_token, !t.isEmpty { captchaToken = t }
+        } catch { /* 风控 init 失败不阻断，继续尝试发送 */ }
+    }
+
+    /// 发送短信验证码，返回 verification_id
+    func sendVerificationCode(phone: String) async throws -> String {
+        try await ensureCaptcha(phone: phone)
+        let req = try buildRequest(base: Self.accountBase,
+                                   path: "/v1/auth/verification",
+                                   method: "POST",
+                                   body: ["phone_number": Self.normalizePhone(phone),
+                                          "target": "ANY",
+                                          "client_id": Self.clientID],
+                                   auth: false)
+        let resp: GYVerificationResp = try await send(req, as: GYVerificationResp.self)
+        guard let vid = resp.verification_id, !vid.isEmpty else {
+            throw GuangYaError.api(resp.error_description ?? resp.error ?? "获取验证码失败")
+        }
+        return vid
+    }
+
+    /// 验证码 + verification_id 登录，换 access/refresh token
+    func loginWithSMS(phone: String, code: String, verificationId: String) async throws -> (access: String, refresh: String) {
+        let vreq = try buildRequest(base: Self.accountBase,
+                                    path: "/v1/auth/verification/verify",
+                                    method: "POST",
+                                    body: ["verification_id": verificationId,
+                                           "verification_code": code,
+                                           "client_id": Self.clientID],
+                                    auth: false)
+        let vresp: GYVerifyResp = try await send(vreq, as: GYVerifyResp.self)
+        guard let vtoken = vresp.verification_token, !vtoken.isEmpty else {
+            throw GuangYaError.api(vresp.error_description ?? vresp.error ?? "验证码错误或已过期")
+        }
+        let sreq = try buildRequest(base: Self.accountBase,
+                                    path: "/v1/auth/signin",
+                                    method: "POST",
+                                    body: ["verification_code": code,
+                                           "verification_token": vtoken,
+                                           "username": Self.normalizePhone(phone),
+                                           "client_id": Self.clientID],
+                                    auth: false)
+        let out: GYTokenResp = try await send(sreq, as: GYTokenResp.self)
+        guard let access = out.access_token, !access.isEmpty else {
+            throw GuangYaError.api(out.error_description ?? out.error ?? "登录失败")
+        }
+        accessToken = access
+        if let r = out.refresh_token, !r.isEmpty { refreshToken = r }
+        onTokensUpdate?(accessToken, refreshToken)
+        return (accessToken, refreshToken)
     }
 
     // MARK: - 文件
@@ -335,4 +429,24 @@ private struct GYOfflineListResp: Decodable {
 
 private struct GYOfflineListData: Decodable {
     let list: [GuangYaTask]?
+}
+
+// MARK: - 短信登录解码模型
+
+private struct GYCaptchaResp: Decodable {
+    let captcha_token: String?
+    let error: String?
+    let error_description: String?
+}
+
+private struct GYVerificationResp: Decodable {
+    let verification_id: String?
+    let error: String?
+    let error_description: String?
+}
+
+private struct GYVerifyResp: Decodable {
+    let verification_token: String?
+    let error: String?
+    let error_description: String?
 }
