@@ -3,11 +3,13 @@ import SwiftUI
 @main
 struct MyPlayerApp: App {
     @StateObject private var store = SettingsStore()
+    @StateObject private var metaStore = MetaStore()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                .environmentObject(metaStore)
                 .preferredColorScheme(.dark)
         }
     }

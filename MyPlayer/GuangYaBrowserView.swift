@@ -5,6 +5,7 @@ import SwiftUI
 struct GuangYaBrowserView: View {
     let server: ServerConfig
     @EnvironmentObject var store: SettingsStore
+    @EnvironmentObject var metaStore: MetaStore
 
     @State private var client: GuangYaClient
     @State private var stack: [Node] = []
@@ -12,6 +13,7 @@ struct GuangYaBrowserView: View {
     @State private var isLoading = false
     @State private var errorText: String?
     @State private var playing: WebDAVEntry?
+    @State private var detailEntry: WebDAVEntry?
     @State private var media: RemoteMedia?
 
     @State private var showOffline = false
@@ -61,6 +63,11 @@ struct GuangYaBrowserView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
+                            Button {
+                                detailEntry = e
+                            } label: {
+                                Label("影视信息", systemImage: "info.circle")
+                            }
                             Button { Task { await copyToRoot(e) } } label: {
                                 Label("转存到根目录", systemImage: "folder.badge.plus")
                             }
@@ -136,6 +143,10 @@ struct GuangYaBrowserView: View {
         .fullScreenCover(item: $playing) { entry in
             PlayerView(entry: entry, server: server, siblings: [], media: media)
                 .environmentObject(store)
+        }
+        .sheet(item: $detailEntry) { entry in
+            MetaDetailSheet(server: server, entry: entry)
+                .environmentObject(metaStore)
         }
     }
 

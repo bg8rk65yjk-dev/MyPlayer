@@ -46,12 +46,14 @@ struct BrowserView: View {
 struct ServerBrowserView: View {
     let server: ServerConfig
     @EnvironmentObject var store: SettingsStore
+    @EnvironmentObject var metaStore: MetaStore
 
     @State private var pathStack: [String] = []
     @State private var entries: [WebDAVEntry] = []
     @State private var isLoading = false
     @State private var errorText: String?
     @State private var playing: WebDAVEntry?
+    @State private var detailEntry: WebDAVEntry?
     @State private var showPosterWall = false
 
     private var currentPath: String {
@@ -101,6 +103,13 @@ struct ServerBrowserView: View {
                             EntryRow(entry: e, playable: true)
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button {
+                                detailEntry = e
+                            } label: {
+                                Label("影视信息", systemImage: "info.circle")
+                            }
+                        }
                     } else {
                         EntryRow(entry: e)
                             .opacity(0.45)
@@ -154,6 +163,11 @@ struct ServerBrowserView: View {
                 }
             }
             .environmentObject(store)
+            .environmentObject(metaStore)
+        }
+        .sheet(item: $detailEntry) { entry in
+            MetaDetailSheet(server: server, entry: entry)
+                .environmentObject(metaStore)
         }
         .fullScreenCover(item: $playing) { entry in
             PlayerView(entry: entry,

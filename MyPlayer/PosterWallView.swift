@@ -8,7 +8,10 @@ struct PosterWallView: View {
     let onPlay: (WebDAVEntry) -> Void
 
     @EnvironmentObject var store: SettingsStore
+    @EnvironmentObject var metaStore: MetaStore
     @Environment(\.dismiss) private var dismiss
+
+    @State private var detailEntry: WebDAVEntry?
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 12)]
 
@@ -22,7 +25,7 @@ struct PosterWallView: View {
                             .foregroundStyle(.secondary)
                         Text("还没有填 TMDB API Key")
                             .font(.headline)
-                        Text("到「设置 → 海报墙」填入 TMDB 的 API Key（v3），即可自动刮削海报。")
+                        Text("到「设置 → 海报墙」填入 TMDB 的 API Key（v3），即可自动刮削海报；也可以长按影片手动换海报。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -33,14 +36,15 @@ struct PosterWallView: View {
 
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(entries) { e in
+                        let meta = metaStore.meta(for: server, entry: e)
                         Button {
                             onPlay(e)
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                PosterThumb(title: TitleGuesser.parse(e.name).title)
+                                AsyncPoster(meta: meta)
                                     .aspectRatio(2/3, contentMode: .fit)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                                Text(e.name)
+                                Text(meta?.title ?? e.name)
                                     .font(.caption2)
                                     .lineLimit(2)
                                     .foregroundStyle(.primary)
@@ -49,6 +53,13 @@ struct PosterWallView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button {
+                                detailEntry = e
+                            } label: {
+                                Label("影视信息 / 编辑", systemImage: "info.circle")
+                            }
+                        }
                     }
                 }
                 .padding(12)
@@ -60,58 +71,10 @@ struct PosterWallView: View {
                     Button("关闭") { dismiss() }
                 }
             }
-        }
-    }
-}
-
-// MARK: - 单张海报
-
-struct PosterThumb: View {
-    let title: String
-
-    @State private var image: UIImage?
-    @State private var failed = false
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.white.opacity(0.08))
-
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else if failed {
-                VStack(spacing: 6) {
-                    Image(systemName: "film")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                    Text(title)
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(4)
-                        .padding(.horizontal, 4)
-                }
-            } else {
-                ProgressView()
+            .sheet(item: $detailEntry) { entry in
+                MetaDetailSheet(server: server, entry: entry)
+                    .environmentObject(metaStore)
             }
-        }
-        .clipped()
-        .task(id: title) { await load() }
-    }
-
-    private func load() async {
-        guard !title.isEmpty else { failed = true; return }
-        guard let found = await TMDBClient.shared.posterPath(title: title),
-              let url = TMDBClient.imageURL(found.path) else {
-            failed = true
-            return
-        }
-        if let img = await PosterCache.shared.image(urlString: url.absoluteString) {
-            image = img
-        } else {
-            failed = true
         }
     }
 }
