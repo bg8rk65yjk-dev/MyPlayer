@@ -62,7 +62,8 @@ struct MetaDetailSheet: View {
                 }
             }
             .sheet(isPresented: $showEdit) {
-                MetaEditSheet(meta: $meta, onSave: { saved in
+                MetaEditSheet(meta: $meta, onSave: { incoming in
+                    var saved = incoming
                     saved.id = key
                     saved.editedManually = true
                     metaStore.save(saved)

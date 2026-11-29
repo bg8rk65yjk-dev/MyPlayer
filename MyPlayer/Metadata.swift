@@ -72,7 +72,7 @@ final class MetaStore: ObservableObject {
     private let key = "mp.media.meta"
     private let coversDir: URL
 
-    private init() {
+    init() {
         let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         coversDir = base.appendingPathComponent("Covers", isDirectory: true)
         try? FileManager.default.createDirectory(at: coversDir, withIntermediateDirectories: true)
