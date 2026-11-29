@@ -14,12 +14,13 @@ struct ServerListView: View {
                             editing = s
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "server.rack")
+                                Image(systemName: s.kind.isGuangYa ? "cloud.fill" : (s.kind.isEmbyFamily ? "play.tv.fill" : "server.rack"))
                                     .foregroundStyle(.tint)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(s.name).font(.headline).foregroundStyle(.primary)
-                                    Text("\(s.kind.title) · \(s.baseURL)").font(.caption).foregroundStyle(.secondary)
-                                    if !s.username.isEmpty {
+                                    Text("\(s.kind.title) · \(s.kind.isGuangYa ? "令牌登录" : s.baseURL)")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    if !s.username.isEmpty && !s.kind.isGuangYa {
                                         Text("账号：\(s.username)")
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
@@ -30,7 +31,7 @@ struct ServerListView: View {
                                     .font(.caption)
                                     .foregroundStyle(.tertiary)
                             }
-                           }
+                        }
                         .buttonStyle(.plain)
                     }
                     .onDelete { indexSet in
@@ -39,7 +40,7 @@ struct ServerListView: View {
                 } header: {
                     Text("已添加")
                 } footer: {
-                    Text("支持 WebDAV（Alist / 群晖 / 坚果云）和 Emby / Jellyfin 媒体服务器。Emby 会自动拿服务器上的海报、剧集和字幕。")
+                    Text("支持 WebDAV（Alist / 群晖 / 坚果云）、Emby / Jellyfin、光鸭云盘。")
                         .font(.caption2)
                 }
 
@@ -81,13 +82,19 @@ struct ServerEditView: View {
     @State private var baseURL: String = ""
     @State private var username: String = ""
     @State private var password: String = ""
-
     @State private var token: String = ""
     @State private var userId: String = ""
+    @State private var refreshToken: String = ""
+    @State private var deviceId: String = ""
 
     @State private var testing = false
     @State private var testResult: String?
     @State private var testOK = false
+
+    private var canSave: Bool {
+        if kind.isGuangYa { return !token.isEmpty || !refreshToken.isEmpty }
+        return !baseURL.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     var body: some View {
         NavigationStack {
@@ -102,20 +109,33 @@ struct ServerEditView: View {
 
                     TextField("名称，例如 家里 NAS", text: $name)
 
-                    TextField(kind == .webdav
-                              ? "地址，例如 \(kind.addressHint)"
-                              : "服务器地址，例如 \(kind.addressHint)",
-                              text: $baseURL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    if !kind.isGuangYa {
+                        TextField("地址，例如 \(kind.addressHint)", text: $baseURL)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
                 }
 
-                Section(kind == .webdav ? "认证（可留空）" : "登录账号") {
-                    TextField("用户名", text: $username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("密码", text: $password)
+                if kind.isGuangYa {
+                    Section("光鸭令牌") {
+                        SecureField("access_token", text: $token)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        TextField("refresh_token", text: $refreshToken)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    } footer: {
+                        Text("两个令牌从光鸭云盘网页版或第三方工具里获取；只填 refresh_token 也会自动换新 access_token。")
+                            .font(.caption2)
+                    }
+                } else {
+                    Section(kind == .webdav ? "认证（可留空）" : "登录账号") {
+                        TextField("用户名", text: $username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        SecureField("密码", text: $password)
+                    }
                 }
 
                 Section {
@@ -127,7 +147,7 @@ struct ServerEditView: View {
                             Text(testing ? "正在连接…" : "测试连接")
                         }
                     }
-                    .disabled(baseURL.isEmpty || testing)
+                    .disabled(!canSave || testing)
 
                     if let testResult {
                         Label(testResult, systemImage: testOK ? "checkmark.circle.fill" : "xmark.octagon.fill")
@@ -137,8 +157,10 @@ struct ServerEditView: View {
                 } footer: {
                     Text(kind == .webdav
                          ? "如果 Alist 是 https 自签证书，本 App 会自动信任；Alist 的地址结尾要带 /dav。"
+                         : kind.isGuangYa
+                         ? "令牌填好后点测试连接，成功就说明可以浏览和播放。"
                          : "地址填 \(kind.title) 的根地址，不要带 /web 之类的后缀；账号密码就是网页版登录用的那一套。")
-                        .font(.caption2)
+                    .font(.caption2)
                 }
             }
             .navigationTitle(server == nil ? "添加服务器" : "编辑服务器")
@@ -152,17 +174,19 @@ struct ServerEditView: View {
                         let s = ServerConfig(
                             id: server?.id ?? UUID(),
                             name: name.isEmpty ? (URL(string: baseURL)?.host ?? kind.title) : name,
-                            baseURL: baseURL.trimmingCharacters(in: .whitespacesAndNewlines),
+                            baseURL: kind.isGuangYa ? "" : baseURL.trimmingCharacters(in: .whitespacesAndNewlines),
                             username: username,
                             password: password,
                             kind: kind,
                             token: token,
-                            userId: userId
+                            userId: userId,
+                            refreshToken: refreshToken,
+                            deviceId: deviceId
                         )
                         onSave(s)
                         dismiss()
                     }
-                    .disabled(baseURL.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!canSave)
                 }
             }
             .onAppear {
@@ -174,6 +198,8 @@ struct ServerEditView: View {
                 password = server.password
                 token = server.token
                 userId = server.userId
+                refreshToken = server.refreshToken
+                deviceId = server.deviceId
             }
         }
     }
@@ -183,25 +209,35 @@ struct ServerEditView: View {
         testResult = nil
         defer { testing = false }
 
-        let s = ServerConfig(id: UUID(),
-                             name: name.isEmpty ? "test" : name,
-                             baseURL: baseURL,
-                             username: username,
-                             password: password,
-                             kind: kind,
-                             token: kind == .webdav ? "" : token,
-                             userId: kind == .webdav ? "" : userId)
+        let draft = ServerConfig(
+            id: UUID(),
+            name: name,
+            baseURL: kind.isGuangYa ? "" : baseURL,
+            username: username,
+            password: password,
+            kind: kind,
+            token: token,
+            userId: userId,
+            refreshToken: refreshToken,
+            deviceId: deviceId
+        )
+
         do {
-            if kind.isEmbyFamily {
-                let client = EmbyClient(server: s)
-                let auth = try await client.login()
-                let libs = try await client.libraries()
-                token = auth.AccessToken
-                userId = auth.User.Id
+            if kind.isGuangYa {
+                let client = GuangYaClient(server: draft)
+                let me = try await client.me()
+                token = client.currentAccessToken
+                refreshToken = client.currentRefreshToken
+                deviceId = client.deviceId
                 testOK = true
-                testResult = "登录成功（\(auth.User.Name)），媒体库 \(libs.count) 个"
+                testResult = "登录成功 \(me)"
+            } else if kind.isEmbyFamily {
+                let client = EmbyClient(server: draft)
+                let auth = try await client.login()
+                testOK = true
+                testResult = "登录成功（\(auth.User.Name)），媒体库连接正常"
             } else {
-                let client = WebDAVClient(server: s)
+                let client = WebDAVClient(server: draft)
                 let list = try await client.list(path: "/")
                 testOK = true
                 testResult = "连接成功，根目录 \(list.count) 项"

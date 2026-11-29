@@ -14,6 +14,7 @@
 | 进度记忆 | ✅ | 退出存进度，再次进同一集自动续播 |
 | 多服务器 | ✅ | 任意多个 WebDAV 源，测试连接 / 编辑 / 删除 |
 | Emby / Jellyfin | ✅ | 登录、媒体库、电影/剧集/季/集逐级浏览、服务器海报、原生字幕轨 |
+| 光鸭云盘 | ✅ | access/refresh token 登录、目录浏览、直链播放、离线下载、转存到根目录 |
 | Plex | ❌ | 未接 |
 | 网盘直连（115/123/阿里/百度） | ❌ | 各家私有 SDK，未接 |
 | 蓝光 ISO、杜比视界、AI 超分插帧 | ❌ | 未做 |
@@ -102,6 +103,8 @@ MyPlayer/
     ├── BrowserView.swift     # 目录浏览 + 海报墙入口（按类型分发）
     ├── EmbyClient.swift      # Emby/Jellyfin 登录、列表、直连、字幕
     ├── EmbyBrowserView.swift # Emby 媒体库浏览
+    ├── GuangYaClient.swift   # 光鸭云盘 API（登录/列表/直链/离线/转存）
+    ├── GuangYaBrowserView.swift # 光鸭云盘浏览 + 离线任务
     ├── PosterWallView.swift  # 海报网格
     ├── TMDBClient.swift      # TMDB 查询 + 海报缓存
     ├── ServerListView.swift  # 服务器增删改 + 测试

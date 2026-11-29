@@ -67,6 +67,8 @@ struct ServerBrowserView: View {
         Group {
             if server.kind.isEmbyFamily {
                 EmbyBrowserView(server: server)
+            } else if server.kind.isGuangYa {
+                GuangYaBrowserView(server: server)
             } else {
                 webdavContent
             }

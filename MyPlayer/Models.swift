@@ -6,6 +6,7 @@ enum ServerKind: String, Codable, CaseIterable, Identifiable {
     case webdav
     case emby
     case jellyfin
+    case guangya
 
     var id: String { rawValue }
 
@@ -14,10 +15,12 @@ enum ServerKind: String, Codable, CaseIterable, Identifiable {
         case .webdav: return "WebDAV"
         case .emby: return "Emby"
         case .jellyfin: return "Jellyfin"
+        case .guangya: return "光鸭云盘"
         }
     }
 
-    var isEmbyFamily: Bool { self != .webdav }
+    var isEmbyFamily: Bool { self == .emby || self == .jellyfin }
+    var isGuangYa: Bool { self == .guangya }
 
     /// 添加服务器时的地址示例
     var addressHint: String {
@@ -41,11 +44,16 @@ struct ServerConfig: Identifiable, Codable, Hashable {
     var token: String = ""
     /// Emby / Jellyfin 的 UserId
     var userId: String = ""
+    /// 光鸭云盘 refresh_token
+    var refreshToken: String = ""
+    /// 光鸭云盘设备 ID（32 位十六进制，本地生成）
+    var deviceId: String = ""
 
     var rootPath: String { "/" }
 
     enum CodingKeys: String, CodingKey {
         case id, name, baseURL, username, password, kind, token, userId
+        case refreshToken, deviceId
     }
 
     init(id: UUID = UUID(),
@@ -55,7 +63,9 @@ struct ServerConfig: Identifiable, Codable, Hashable {
          password: String,
          kind: ServerKind = .webdav,
          token: String = "",
-         userId: String = "") {
+         userId: String = "",
+         refreshToken: String = "",
+         deviceId: String = "") {
         self.id = id
         self.name = name
         self.baseURL = baseURL
@@ -64,6 +74,8 @@ struct ServerConfig: Identifiable, Codable, Hashable {
         self.kind = kind
         self.token = token
         self.userId = userId
+        self.refreshToken = refreshToken
+        self.deviceId = deviceId
     }
 
     /// 老版本存档里没有 kind/token 字段，这里做兼容解码
@@ -77,6 +89,8 @@ struct ServerConfig: Identifiable, Codable, Hashable {
         kind = try c.decodeIfPresent(ServerKind.self, forKey: .kind) ?? .webdav
         token = try c.decodeIfPresent(String.self, forKey: .token) ?? ""
         userId = try c.decodeIfPresent(String.self, forKey: .userId) ?? ""
+        refreshToken = try c.decodeIfPresent(String.self, forKey: .refreshToken) ?? ""
+        deviceId = try c.decodeIfPresent(String.self, forKey: .deviceId) ?? ""
     }
 }
 
