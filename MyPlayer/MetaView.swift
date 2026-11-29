@@ -22,6 +22,7 @@ struct MetaDetailSheet: View {
 
     @State private var posterPicker: PhotosPickerItem?
     @State private var backdropPicker: PhotosPickerItem?
+    @State private var guessedEpisode: Int?
 
     private var key: String { MetaStore.makeKey(server: server, entry: entry) }
 
@@ -58,6 +59,7 @@ struct MetaDetailSheet: View {
                 } else {
                     let guess = TitleGuesser.parse(entry.name)
                     searchQuery = guess.title
+                    guessedEpisode = guess.episode
                     Task { await scrape(query: guess.title) }
                 }
             }
@@ -151,6 +153,9 @@ struct MetaDetailSheet: View {
             HStack(spacing: 10) {
                 if let year = meta?.year, !year.isEmpty {
                     Text(year)
+                }
+                if let ep = meta?.episodeText {
+                    Text(ep)
                 }
                 if let rating = meta?.ratingText {
                     Label(rating, systemImage: "star.fill")
@@ -264,7 +269,12 @@ struct MetaDetailSheet: View {
         defer { loading = false }
         let found = await TMDBClient.shared.searchMeta(query: query)
         if let found {
-            apply(found)
+            var m = found
+            m.id = key
+            m.episode = guessedEpisode
+            metaStore.save(m)
+            meta = m
+            refreshImages()
         } else {
             scrapeHint = "没匹配到，可手动编辑或换关键词重搜"
         }
@@ -312,6 +322,7 @@ struct MetaEditSheet: View {
     @State private var rating = ""
     @State private var genres = ""
     @State private var overview = ""
+    @State private var episode = ""
 
     var body: some View {
         NavigationStack {
@@ -320,6 +331,8 @@ struct MetaEditSheet: View {
                     TextField("片名", text: $title)
                     TextField("原名（可选）", text: $originalTitle)
                     TextField("年份，例如 2024", text: $year)
+                        .keyboardType(.numberPad)
+                    TextField("集数（剧集填写）", text: $episode)
                         .keyboardType(.numberPad)
                     TextField("评分，例如 8.5", text: $rating)
                         .keyboardType(.decimalPad)
@@ -345,6 +358,7 @@ struct MetaEditSheet: View {
                 rating = m.ratingText ?? ""
                 genres = m.genreText
                 overview = m.overview
+                episode = m.episode.map { String($0) } ?? ""
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -362,6 +376,7 @@ struct MetaEditSheet: View {
                             .map { $0.trimmingCharacters(in: .whitespaces) }
                             .filter { !$0.isEmpty }
                         saved.overview = overview
+                        saved.episode = Int(episode.replacingOccurrences(of: " ", with: ""))
                         onSave(saved)
                         dismiss()
                     }

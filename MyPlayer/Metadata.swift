@@ -23,11 +23,13 @@ struct MediaMeta: Codable, Identifiable, Hashable {
     /// 是否被手动编辑过（手动编辑后不再被自动刮削覆盖）
     var editedManually: Bool = false
     var scrapedAt: Date = Date()
+    /// 剧集集数（S01E02 / 第X集 识别结果）
+    var episode: Int? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, title, originalTitle, year, overview, genres, rating
         case posterPath, backdropPath, posterFile, backdropFile
-        case editedManually, scrapedAt
+        case editedManually, scrapedAt, episode
     }
 
     init(id: String, title: String) {
@@ -50,6 +52,7 @@ struct MediaMeta: Codable, Identifiable, Hashable {
         backdropFile = try c.decodeIfPresent(String.self, forKey: .backdropFile)
         editedManually = try c.decodeIfPresent(Bool.self, forKey: .editedManually) ?? false
         scrapedAt = try c.decodeIfPresent(Date.self, forKey: .scrapedAt) ?? Date()
+        episode = try c.decodeIfPresent(Int.self, forKey: .episode)
     }
 
     var genreText: String { genres.joined(separator: " / ") }
@@ -57,6 +60,11 @@ struct MediaMeta: Codable, Identifiable, Hashable {
     var ratingText: String? {
         guard let r = rating, r > 0 else { return nil }
         return String(format: "%.1f", r)
+    }
+
+    var episodeText: String? {
+        guard let ep = episode else { return nil }
+        return "第 \(ep) 集"
     }
 }
 
@@ -155,5 +163,32 @@ final class MetaStore: ObservableObject {
         let fileName = "\(role)-\(UUID().uuidString).jpg"
         try? data.write(to: coverURL(fileName))
         return fileName
+    }
+
+    // MARK: 批量刮削
+
+    /// 遍历当前目录视频，按剧名刮削；手动编辑过的条目跳过。
+    @MainActor
+    static func scrapeAll(entries: [WebDAVEntry],
+                          server: ServerConfig,
+                          store: MetaStore) async -> (done: Int, missed: Int) {
+        var done = 0
+        var missed = 0
+        for e in entries where e.isPlayableVideo {
+            if let existing = store.meta(for: server, entry: e), existing.editedManually {
+                continue
+            }
+            let guess = TitleGuesser.parse(e.name)
+            guard let found = await TMDBClient.shared.searchMeta(query: guess.title) else {
+                missed += 1
+                continue
+            }
+            var m = found
+            m.id = makeKey(server: server, entry: e)
+            m.episode = guess.episode
+            store.save(m)
+            done += 1
+        }
+        return (done, missed)
     }
 }

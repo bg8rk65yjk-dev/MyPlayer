@@ -55,6 +55,8 @@ struct ServerBrowserView: View {
     @State private var playing: WebDAVEntry?
     @State private var detailEntry: WebDAVEntry?
     @State private var showPosterWall = false
+    @State private var scraping = false
+    @State private var scrapeReport: String?
 
     private var currentPath: String {
         pathStack.last ?? "/"
@@ -144,10 +146,33 @@ struct ServerBrowserView: View {
                 }
                 .disabled(entries.filter { $0.isPlayableVideo }.isEmpty)
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await batchScrape() }
+                } label: {
+                    if scraping {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "wand.and.stars")
+                    }
+                }
+                .disabled(scraping || entries.filter { $0.isPlayableVideo }.isEmpty)
+            }
         }
         .overlay {
             if isLoading && entries.isEmpty {
                 ProgressView("读取目录…")
+            }
+            if let report = scrapeReport {
+                VStack {
+                    Spacer()
+                    Text(report)
+                        .font(.footnote)
+                        .padding(10)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.bottom, 40)
+                }
+                .allowsHitTesting(false)
             }
         }
         .task { await reload() }
@@ -187,6 +212,14 @@ struct ServerBrowserView: View {
         } catch {
             errorText = error.localizedDescription
         }
+    }
+
+    @MainActor private func batchScrape() async {
+        scraping = true
+        scrapeReport = nil
+        defer { scraping = false }
+        let result = await MetaStore.scrapeAll(entries: entries, server: server, store: metaStore)
+        scrapeReport = "刮削完成：匹配 \(result.done)，未匹配 \(result.missed)"
     }
 }
 

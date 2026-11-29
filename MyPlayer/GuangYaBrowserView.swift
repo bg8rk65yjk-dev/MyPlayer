@@ -23,6 +23,7 @@ struct GuangYaBrowserView: View {
     @State private var offlineName = ""
     @State private var offlineBusy = false
     @State private var toast: String?
+    @State private var scraping = false
 
     struct Node: Hashable {
         var id: String
@@ -106,6 +107,18 @@ struct GuangYaBrowserView: View {
                     Image(systemName: "plus.circle")
                 }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await batchScrape() }
+                } label: {
+                    if scraping {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "wand.and.stars")
+                    }
+                }
+                .disabled(scraping || entries.filter { $0.isPlayableVideo }.isEmpty)
+            }
             if !stack.isEmpty {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("上级") { stack.removeLast() }
@@ -162,6 +175,13 @@ struct GuangYaBrowserView: View {
         } catch {
             errorText = error.localizedDescription
         }
+    }
+
+    @MainActor private func batchScrape() async {
+        scraping = true
+        defer { scraping = false }
+        let result = await MetaStore.scrapeAll(entries: entries, server: server, store: metaStore)
+        toast = "刮削完成：匹配 \(result.done)，未匹配 \(result.missed)"
     }
 
     private func persistTokens(access: String, refresh: String) {
