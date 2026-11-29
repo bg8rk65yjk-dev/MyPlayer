@@ -97,7 +97,7 @@ final class TMDBClient {
     // MARK: 搜索
 
     /// 按关键词搜索，返回候选列表（供手动挑选）
-    func searchResults(query: String) throws -> [MediaMeta] {
+    func searchResults(query: String) async throws -> [MediaMeta] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         guard isConfigured() else { throw TMDBClientError.notConfigured }
@@ -136,8 +136,8 @@ final class TMDBClient {
     }
 
     /// 自动刮削：优先取带海报的第一条
-    func searchMeta(query: String) throws -> MediaMeta? {
-        let results = try searchResults(query: query)
+    func searchMeta(query: String) async throws -> MediaMeta? {
+        let results = try await searchResults(query: query)
         if let withPoster = results.first(where: { $0.posterPath != nil }) {
             return withPoster
         }
