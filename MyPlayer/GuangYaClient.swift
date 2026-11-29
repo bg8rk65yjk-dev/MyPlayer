@@ -184,7 +184,7 @@ final class GuangYaClient {
     // MARK: - 短信验证码登录
 
     static func normalizePhone(_ phone: String) -> String {
-        let p = phone.replacingOccurrences(of: " ", "")
+        let p = phone.replacingOccurrences(of: " ", with: "")
         if p.hasPrefix("+") { return p }
         let digits = p.filter { $0.isNumber }
         if digits.count == 11 { return "+86 " + digits }
@@ -211,7 +211,7 @@ final class GuangYaClient {
 
     /// 发送短信验证码，返回 verification_id
     func sendVerificationCode(phone: String) async throws -> String {
-        try await ensureCaptcha(phone: phone)
+        await ensureCaptcha(phone: phone)
         let req = try buildRequest(base: Self.accountBase,
                                    path: "/v1/auth/verification",
                                    method: "POST",

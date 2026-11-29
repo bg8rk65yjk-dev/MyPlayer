@@ -87,7 +87,7 @@ final class DanmakuXMLParser: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName qName: String?,
-                attributes attributes: [String: String] = [:]) {
+                attributes: [String: String] = [:]) {
         guard elementName.lowercased() == "d" else { return }
         currentText = ""
         currentTime = 0
