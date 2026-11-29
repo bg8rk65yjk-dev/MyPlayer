@@ -1,6 +1,22 @@
 import Foundation
 import UIKit
 
+// MARK: - 错误类型
+
+enum TMDBClientError: LocalizedError {
+    case notConfigured
+    case requestFailed(String)
+    case decode
+
+    var errorDescription: String? {
+        switch self {
+        case .notConfigured: return "未填写 TMDB API Key（设置 → 海报墙）"
+        case .requestFailed(let s): return "接口请求失败：\(s)"
+        case .decode: return "返回数据解析失败"
+        }
+    }
+}
+
 // MARK: - TMDB 客户端
 
 struct TMDBItem: Decodable {
@@ -56,37 +72,87 @@ final class TMDBClient {
         UserDefaults.standard.string(forKey: "mp.tmdb.key") ?? ""
     }
 
+    private var apiBase: String {
+        let v = (UserDefaults.standard.string(forKey: "mp.tmdb.base") ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return v.isEmpty ? "https://api.themoviedb.org" : v
+    }
+
+    private var imageBase: String {
+        let v = (UserDefaults.standard.string(forKey: "mp.tmdb.imagebase") ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return v.isEmpty ? "https://image.tmdb.org" : v
+    }
+
     func apiKey() -> String { key }
     func isConfigured() -> Bool { !key.isEmpty }
 
-    /// 按标题搜索，返回海报路径（/abc.jpg）
-    func posterPath(title: String) async -> (path: String, year: String?, score: Double?)? {
-        guard isConfigured() else { return nil }
-        guard var comps = URLComponents(string: "https://api.themoviedb.org/3/search/multi") else { return nil }
+    static func imageURL(_ path: String, width: Int = 342) -> URL? {
+        let base = (UserDefaults.standard.string(forKey: "mp.tmdb.imagebase") ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let b = base.isEmpty ? "https://image.tmdb.org" : base
+        return URL(string: "\(b)/p/w\(width)\(path)")
+    }
+
+    // MARK: 搜索
+
+    /// 按关键词搜索，返回候选列表（供手动挑选）
+    func searchResults(query: String) throws -> [MediaMeta] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        guard isConfigured() else { throw TMDBClientError.notConfigured }
+        guard var comps = URLComponents(string: "\(apiBase)/3/search/multi") else {
+            throw TMDBClientError.requestFailed("地址无效")
+        }
         comps.queryItems = [
             .init(name: "api_key", value: key),
             .init(name: "language", value: "zh-CN"),
             .init(name: "include_adult", value: "false"),
-            .init(name: "query", value: title)
+            .init(name: "query", value: trimmed)
         ]
-        guard let url = comps.url else { return nil }
+        guard let url = comps.url else { throw TMDBClientError.requestFailed("地址无效") }
 
-        guard let (data, resp) = try? await session.data(from: url),
-              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let decoded = try? JSONDecoder().decode(TMDBSearchResponse.self, from: data) else {
-            return nil
+        let data: Data
+        let resp: URLResponse
+        do {
+            (data, resp) = try await session.data(from: url)
+        } catch {
+            throw TMDBClientError.requestFailed(error.localizedDescription)
         }
 
-        for item in decoded.results {
-            if let p = item.posterPath {
-                return (p, item.year, item.voteAverage)
-            }
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
+            throw TMDBClientError.requestFailed("HTTP \(code)")
         }
-        return nil
+
+        guard let decoded = try? JSONDecoder().decode(TMDBSearchResponse.self, from: data) else {
+            throw TMDBClientError.decode
+        }
+
+        return decoded.results.enumerated().compactMap { idx, item in
+            guard item.displayTitle != nil else { return nil }
+            return Self.map(item, id: "tmdb-\(idx)")
+        }
     }
 
-    static func imageURL(_ path: String, width: Int = 342) -> URL? {
-        URL(string: "https://image.tmdb.org/t/p/w\(width)\(path)")
+    /// 自动刮削：优先取带海报的第一条
+    func searchMeta(query: String) throws -> MediaMeta? {
+        let results = try searchResults(query: query)
+        if let withPoster = results.first(where: { $0.posterPath != nil }) {
+            return withPoster
+        }
+        return results.first
+    }
+
+    private static func map(_ item: TMDBItem, id: String) -> MediaMeta {
+        var m = MediaMeta(id: id, title: item.displayTitle ?? "未命名")
+        m.originalTitle = item.originalDisplay ?? ""
+        m.year = item.year ?? ""
+        m.overview = item.overview ?? ""
+        m.rating = item.voteAverage
+        m.posterPath = item.posterPath
+        m.backdropPath = item.backdropPath
+        return m
     }
 }
 
@@ -124,54 +190,5 @@ final class PosterCache {
         memory.setObject(img, forKey: key)
         try? data.write(to: fileURL)
         return img
-    }
-}
-
-// MARK: - 完整元数据刮削
-
-extension TMDBClient {
-
-    /// 按关键词搜索，返回候选列表（供手动挑选）
-    func searchResults(query: String) async -> [MediaMeta] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isConfigured(), !trimmed.isEmpty else { return [] }
-        guard var comps = URLComponents(string: "https://api.themoviedb.org/3/search/multi") else { return [] }
-        comps.queryItems = [
-            .init(name: "api_key", value: key),
-            .init(name: "language", value: "zh-CN"),
-            .init(name: "include_adult", value: "false"),
-            .init(name: "query", value: trimmed)
-        ]
-        guard let url = comps.url else { return [] }
-
-        guard let (data, resp) = try? await session.data(from: url),
-              let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let decoded = try? JSONDecoder().decode(TMDBSearchResponse.self, from: data) else {
-            return []
-        }
-        return decoded.results.enumerated().compactMap { idx, item in
-            guard item.displayTitle != nil else { return nil }
-            return Self.map(item, id: "tmdb-\(idx)")
-        }
-    }
-
-    /// 自动刮削：优先取带海报的第一条
-    func searchMeta(query: String) async -> MediaMeta? {
-        let results = await searchResults(query: query)
-        if let withPoster = results.first(where: { $0.posterPath != nil }) {
-            return withPoster
-        }
-        return results.first
-    }
-
-    private static func map(_ item: TMDBItem, id: String) -> MediaMeta {
-        var m = MediaMeta(id: id, title: item.displayTitle ?? "未命名")
-        m.originalTitle = item.originalDisplay ?? ""
-        m.year = item.year ?? ""
-        m.overview = item.overview ?? ""
-        m.rating = item.voteAverage
-        m.posterPath = item.posterPath
-        m.backdropPath = item.backdropPath
-        return m
     }
 }

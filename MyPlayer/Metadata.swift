@@ -171,24 +171,30 @@ final class MetaStore: ObservableObject {
     @MainActor
     static func scrapeAll(entries: [WebDAVEntry],
                           server: ServerConfig,
-                          store: MetaStore) async -> (done: Int, missed: Int) {
+                          store: MetaStore) async -> (done: Int, missed: Int, error: String?) {
         var done = 0
         var missed = 0
+        var lastError: String?
         for e in entries where e.isPlayableVideo {
             if let existing = store.meta(for: server, entry: e), existing.editedManually {
                 continue
             }
             let guess = TitleGuesser.parse(e.name)
-            guard let found = await TMDBClient.shared.searchMeta(query: guess.title) else {
+            do {
+                guard let found = try await TMDBClient.shared.searchMeta(query: guess.title) else {
+                    missed += 1
+                    continue
+                }
+                var m = found
+                m.id = makeKey(server: server, entry: e)
+                m.episode = guess.episode
+                store.save(m)
+                done += 1
+            } catch {
+                lastError = error.localizedDescription
                 missed += 1
-                continue
             }
-            var m = found
-            m.id = makeKey(server: server, entry: e)
-            m.episode = guess.episode
-            store.save(m)
-            done += 1
         }
-        return (done, missed)
+        return (done, missed, lastError)
     }
 }

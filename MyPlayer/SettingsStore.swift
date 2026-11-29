@@ -20,6 +20,12 @@ final class SettingsStore: ObservableObject {
     /// TMDB v3 API Key（海报墙用）
     @Published var tmdbKey: String = "" { didSet { defaults.set(tmdbKey, forKey: "mp.tmdb.key") } }
 
+    /// TMDB API 镜像地址（官方不通时填代理）
+    @Published var tmdbBase: String = "" { didSet { defaults.set(tmdbBase, forKey: "mp.tmdb.base") } }
+
+    /// TMDB 图片镜像地址
+    @Published var tmdbImageBase: String = "" { didSet { defaults.set(tmdbImageBase, forKey: "mp.tmdb.imagebase") } }
+
     /// 局域网直连地址（用于“本地/直链”播放）
     @Published var preferDirectURL: Bool = true
 
@@ -53,6 +59,8 @@ final class SettingsStore: ObservableObject {
         }
         danmakuAPI = defaults.string(forKey: Keys.danmaku) ?? ""
         tmdbKey = defaults.string(forKey: "mp.tmdb.key") ?? ""
+        tmdbBase = defaults.string(forKey: "mp.tmdb.base") ?? ""
+        tmdbImageBase = defaults.string(forKey: "mp.tmdb.imagebase") ?? ""
         if defaults.object(forKey: Keys.danmakuOn) != nil {
             danmakuEnabled = defaults.bool(forKey: Keys.danmakuOn)
         }

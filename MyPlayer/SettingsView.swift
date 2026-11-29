@@ -59,10 +59,20 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .font(.footnote)
+                    TextField("API 镜像（可选，官方不通时填）", text: $store.tmdbBase)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.footnote)
+                    TextField("图片镜像（可选）", text: $store.tmdbImageBase)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.footnote)
                 } header: {
-                    Text("海报墙")
+                    Text("海报墙 / 刮削")
                 } footer: {
-                    Text("到 themoviedb.org 注册后在 Settings → API 里申请，免费。填了才能在海报墙自动刮削封面。")
+                    Text("先在 themoviedb.org 注册申请免费 v3 Key。如果官方 api.themoviedb.org 超时不通，可在镜像栏填你自己可用的 TMDB 代理地址；留空则用官方地址。")
                         .font(.caption2)
                 }
 

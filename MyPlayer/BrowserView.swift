@@ -219,7 +219,9 @@ struct ServerBrowserView: View {
         scrapeReport = nil
         defer { scraping = false }
         let result = await MetaStore.scrapeAll(entries: entries, server: server, store: metaStore)
-        scrapeReport = "刮削完成：匹配 \(result.done)，未匹配 \(result.missed)"
+        var report = "刮削完成：匹配 \(result.done)，未匹配 \(result.missed)"
+        if let err = result.error { report += "；\(err)" }
+        scrapeReport = report
     }
 }
 

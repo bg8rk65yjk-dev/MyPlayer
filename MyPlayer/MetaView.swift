@@ -267,25 +267,20 @@ struct MetaDetailSheet: View {
         loading = true
         scrapeHint = nil
         defer { loading = false }
-        let found = await TMDBClient.shared.searchMeta(query: query)
-        if let found {
+        do {
+            guard let found = try await TMDBClient.shared.searchMeta(query: query) else {
+                scrapeHint = "没匹配到，可手动编辑或换关键词重搜"
+                return
+            }
             var m = found
             m.id = key
             m.episode = guessedEpisode
             metaStore.save(m)
             meta = m
             refreshImages()
-        } else {
-            scrapeHint = "没匹配到，可手动编辑或换关键词重搜"
+        } catch {
+            scrapeHint = "刮削失败：\(error.localizedDescription)"
         }
-    }
-
-    private func apply(_ candidate: MediaMeta) {
-        var m = candidate
-        m.id = key
-        metaStore.save(m)
-        meta = m
-        refreshImages()
     }
 
     private func loadPicker(_ item: PhotosPickerItem?, role: String) async {
@@ -398,6 +393,7 @@ struct MetaResultsSheet: View {
 
     @State private var results: [MediaMeta] = []
     @State private var searching = false
+    @State private var searchError: String?
 
     var body: some View {
         NavigationStack {
@@ -411,6 +407,10 @@ struct MetaResultsSheet: View {
 
                 if searching {
                     HStack { ProgressView(); Text("搜索中…") }
+                } else if let err = searchError {
+                    Label(err, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.footnote)
                 } else if results.isEmpty {
                     Text("没有候选结果").foregroundStyle(.secondary)
                 } else {
@@ -450,8 +450,14 @@ struct MetaResultsSheet: View {
 
     private func search() async {
         searching = true
+        searchError = nil
         defer { searching = false }
-        results = await TMDBClient.shared.searchResults(query: query)
+        do {
+            results = try await TMDBClient.shared.searchResults(query: query)
+        } catch {
+            searchError = error.localizedDescription
+            results = []
+        }
     }
 }
 
